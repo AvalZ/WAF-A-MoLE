@@ -3,13 +3,13 @@ import pickle
 import re
 from wafamole.evasion import EvasionEngine
 from wafamole.evasion.random import RandomEvasionEngine
-from wafamole.exceptions.models_exceptions import UnknownModelError
+from wafamole.exceptions.models_exceptions import RulesLoadError, UnknownModelError
 from wafamole.models import TokenClassifierWrapper, WafBrainWrapper, SQLiGoTWrapper, MLBasedWAFWrapper
 try:
     from wafamole.models.modsec_wrapper import PyModSecurityWrapper
 except ImportError:
     # ModSecurity module is not available
-    pass
+    PyModSecurityWrapper = None
 
 @click.group()
 def wafamole():
@@ -70,11 +70,12 @@ def evade(
         model = WafBrainWrapper(model_path)
     elif re.match(r"modsecurity_pl[1-4]", model_type):
         pl = int(model_type[-1])
+        if PyModSecurityWrapper is None:
+            raise click.ClickException("ModSecurity wrapper is not installed, see https://github.com/AvalZ/pymodsecurity to install")
         try:
             model = PyModSecurityWrapper(model_path, pl)
-        except Exception:
-            print("ModSecurity wrapper is not installed, see https://github.com/AvalZ/pymodsecurity to install")
-            exit()
+        except (OSError, RulesLoadError) as error:
+            raise click.ClickException(str(error))
     else:
         raise UnknownModelError("Unsupported model type")
 
