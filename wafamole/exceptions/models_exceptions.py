@@ -38,3 +38,10 @@ class UnknownModelError(Exception):
 
     def __init__(self, *args, **kwargs):
         return super().__init__(*args, **kwargs)
+
+
+class RulesLoadError(Exception):
+    """Rules of a rule-based WAF could not be loaded"""
+
+    def __init__(self, *args, **kwargs):
+        return super().__init__(*args, **kwargs)

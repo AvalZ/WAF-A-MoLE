@@ -217,6 +217,9 @@ The user also need to specify the [Paranoia Level](https://coreruleset.org/docs/
 wafamole evade --model-type modsecurity_pl[1-4] /etc/coreruleset "admin' OR 1=1#"
 ```
 
+The rules path must contain `modsecurity.conf`, `crs-setup.conf` and a `rules` directory with the CRS rule files, plus any file they refer to (e.g., the `unicode.mapping` file used by the recommended `modsecurity.conf`).
+If ModSecurity rejects any of these files, WAF-A-MoLE lists the errors and stops, because scores from a partial rule set would be misleading.
+
 **BEFORE LAUNCHING EVALUATION ON SQLiGoT**
 
 These classifiers are more robust than the others, as the feature extraction phase produces vectors with a more complex structure, and all pre-trained classifiers have been strongly regularized.

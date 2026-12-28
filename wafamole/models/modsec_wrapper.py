@@ -6,6 +6,7 @@ from ModSecurity import RulesSet
 from ModSecurity import Transaction
 from ModSecurity import LogProperty
 
+from wafamole.exceptions.models_exceptions import RulesLoadError
 from wafamole.models import Model
 
 import os
@@ -38,7 +39,8 @@ class Severity(Enum):
 class PyModSecurityWrapper(Model):
 
     def __init__(self, rules_path, pl):
-        assert os.path.isdir(rules_path)
+        if not os.path.isdir(rules_path):
+            raise NotADirectoryError(f"Rules path '{rules_path}' is not a directory")
         assert isinstance(pl, int) and 1 <= pl <= 4
 
         self.rules_path = Path(rules_path)
@@ -56,17 +58,42 @@ class PyModSecurityWrapper(Model):
 
         self.rules = RulesSet()
 
-        configs = ['modsecurity.conf', 'crs-setup.conf']
-        for rule in configs:
-            if (self.rules_path / rule).exists():
-                self.rules.loadFromUri(str(self.rules_path / rule))
-            else:
-                raise FileNotFoundError(f"{rule} not found in Rules path")
+        configs = [self.rules_path / name for name in ('modsecurity.conf', 'crs-setup.conf')]
+        for config in configs:
+            if not config.exists():
+                raise FileNotFoundError(f"{config.name} not found in Rules path")
 
-        for rule in sorted((self.rules_path / "rules").glob("*.conf")):
-            self.rules.loadFromUri(str(self.rules_path / "rules" / rule))
+        # Unsorted rules cause unexpected behaviors for SETVAR
+        rule_files = sorted((self.rules_path / "rules").glob("*.conf"))
+        if not rule_files:
+            raise FileNotFoundError(f"No rule files (*.conf) found in {self.rules_path / 'rules'}")
+
+        self._load_files(configs + rule_files)
 
         self.modsec.setServerLogCb2(lambda x, y: None, LogProperty.RuleMessageLogProperty)
+
+    def _load_files(self, paths):
+        """Load configuration and rule files, in order.
+
+        libmodsecurity discards a rejected file entirely, so the resulting WAF
+        would be weaker than the requested one and its scores misleading.
+
+        Raises:
+            RulesLoadError: at least one file was rejected. The message lists all of them.
+        """
+        failures = []
+        previous_errors = ""
+        for path in paths:
+            loaded = self.rules.loadFromUri(str(path))
+            # getParserError() accumulates messages from all the files loaded so far
+            errors = self.rules.getParserError()
+            # A message with a non-negative result is only a warning
+            if loaded < 0:
+                message = errors[len(previous_errors):] if errors.startswith(previous_errors) else errors
+                failures.append(f"{path}: {message.strip()}")
+            previous_errors = errors
+        if failures:
+            raise RulesLoadError("Could not load ModSecurity rules:\n" + "\n".join(failures))
 
     def extract_features(self, value):
         return value
